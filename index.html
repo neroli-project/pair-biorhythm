@@ -37,7 +37,6 @@
             background-repeat: repeat;
             background-size: 350px 350px;
         }
-        /* カスタムスクロールバー */
         ::-webkit-scrollbar {
             width: 6px;
             height: 6px;
@@ -49,7 +48,6 @@
             background: rgba(139, 92, 246, 0.5);
             border-radius: 9999px;
         }
-        /* スマホブラウザでの date / time 入力欄のはみ出し防止 */
         input[type="date"],
         input[type="time"] {
             -webkit-appearance: none;
@@ -58,7 +56,6 @@
             max-width: 100%;
             box-sizing: border-box;
         }
-        /* ジャンプ時のハイライトアニメーション */
         @keyframes pulseHighlight {
             0% { box-shadow: 0 0 0 0 rgba(244, 114, 182, 0.7); border-color: rgba(244, 114, 182, 0.9); }
             70% { box-shadow: 0 0 0 14px rgba(244, 114, 182, 0); border-color: rgba(244, 114, 182, 0.4); }
@@ -69,47 +66,6 @@
         }
     </style>
 </head>
-
-<!-- ▼ ここからコピー ▼ -->
-<script>
-  (function() {
-    // 1. ここに好きな合言葉（鍵）を設定してください
-    const SECRET_KEY = "Project: STELLA"; 
-
-    // 2. あなたのnote記事のURL（鍵なしでアクセスされた時の案内先）
-    const NOTE_URL = "https://note.com"; 
-
-    const STORAGE_KEY = "app_unlocked_status";
-    const urlParams = new URLSearchParams(window.location.search);
-    const keyParam = urlParams.get("key");
-
-    // URLに正しい鍵がついているかチェック
-    if (keyParam === SECRET_KEY) {
-      // 正しければブラウザに「認証済み」を記憶させる
-      localStorage.setItem(STORAGE_KEY, SECRET_KEY);
-      // URLの末尾の「?key=...」を消してスッキリさせる（スクショ対策）
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-
-    // ブラウザに正しい鍵が記憶されているかチェック
-    const savedKey = localStorage.getItem(STORAGE_KEY);
-    if (savedKey !== SECRET_KEY) {
-      // 鍵がない場合は画面を書き換えてブロックする
-      document.addEventListener("DOMContentLoaded", function() {
-        document.body.innerHTML = `
-          <div style="text-align: center; padding: 50px 20px; font-family: sans-serif; line-height: 1.6;">
-            <h2>🔒 このアプリはnote購入者専用です</h2>
-            <p>noteの有料記事内に記載されている専用リンクからアクセスしてください。</p>
-            <a href="${NOTE_URL}" style="display: inline-block; margin-top: 20px; padding: 12px 24px; background: #2cb696; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold;">
-              noteの記事ページへ戻る
-            </a>
-          </div>
-        `;
-      });
-    }
-  })();
-</script>
-<!-- ▲ ここまでコピー ▲ -->
 <body class="star-bg antialiased selection:bg-pink-500 selection:text-white pb-16 overflow-x-hidden">
 
     <!-- ヘッダー -->
@@ -252,7 +208,18 @@
                         </div>
                     </div>
                 </div>
-                <p class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed">
+
+                <!-- モード切り替えタブ（2人の総合運 vs 個人バイオリズム重ね合わせ比較） -->
+                <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-900/80 border border-slate-700/80 mb-4">
+                    <button type="button" id="btnModeComposite" class="py-2 px-3 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-pink-500/90 to-purple-500/90 text-white shadow transition flex items-center justify-center gap-1.5">
+                        <span>💑 2人の総合運（環境・イベント）</span>
+                    </button>
+                    <button type="button" id="btnModePersonal" class="py-2 px-3 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5">
+                        <span>📈 個人バイオリズム比較（A × B）</span>
+                    </button>
+                </div>
+
+                <p id="biorhythmDesc" class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed">
                     2人の生まれた星（ネイタル）に対し、空を巡る星々が作る角度から算出。ピンクの線は<strong class="text-pink-300">「総合恋愛運」</strong>、オレンジの破線は<strong class="text-amber-300">「情熱・刺激度（高い日は急接近またはすれ違い注意）」</strong>を表します。
                 </p>
                 
@@ -261,8 +228,8 @@
                     <canvas id="biorhythmChart"></canvas>
                 </div>
 
-                <!-- 今日の運勢ハイライト -->
-                <div id="todayHighlight" class="mt-5 bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-indigo-500/10 border border-pink-400/20 rounded-2xl p-4">
+                <!-- 今日の運勢ハイライト（総合＆個人シンクロ掛け合わせ診断） -->
+                <div id="todayHighlight" class="mt-5 bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-indigo-500/10 border border-pink-400/20 rounded-2xl p-4 space-y-3">
                     <!-- JSで動的生成 -->
                 </div>
             </section>
@@ -376,27 +343,26 @@
 
         let biorhythmChartInstance = null;
         let radarChartInstance = null;
-        let currentBiorhythmRange = 'week'; // 'week' (前後3日=7日間) または 'month' (前後15日=31日間)
+        let currentBiorhythmRange = 'week';
+        let currentBiorhythmMode = 'composite';
         let lastComputedState = null;
 
         // 初期化処理
         window.addEventListener('DOMContentLoaded', () => {
-            // 今日の日付を基準日にセット
             const today = new Date();
             document.getElementById('targetDate').value = formatDateInput(today);
 
-            // 出生時間不明チェックボックスの連動
             setupTimeToggle('unknownTimeA', 'timeA', 'moonNoteA');
             setupTimeToggle('unknownTimeB', 'timeB', 'moonNoteB');
 
-            // バイオリズム表示期間（1週間 / 1ヶ月）切り替えボタン
             document.getElementById('btnRangeWeek').addEventListener('click', () => switchBiorhythmRange('week'));
             document.getElementById('btnRangeMonth').addEventListener('click', () => switchBiorhythmRange('month'));
 
-            // 計算ボタンイベント
+            document.getElementById('btnModeComposite').addEventListener('click', () => switchBiorhythmMode('composite'));
+            document.getElementById('btnModePersonal').addEventListener('click', () => switchBiorhythmMode('personal'));
+
             document.getElementById('calculateBtn').addEventListener('click', runAstroAnalysis);
 
-            // 初回自動計算
             runAstroAnalysis();
         });
 
@@ -407,22 +373,200 @@
             return `${yyyy}-${mm}-${dd}`;
         }
 
+        function setupTimeToggle(checkboxId, timeInputId, noteId) {
+            const cb = document.getElementById(checkboxId);
+            const timeInput = document.getElementById(timeInputId);
+            const note = document.getElementById(noteId);
+
+            cb.addEventListener('change', () => {
+                if (cb.checked) {
+                    timeInput.value = "12:00";
+                    timeInput.disabled = true;
+                    note.classList.remove('hidden');
+                } else {
+                    timeInput.disabled = false;
+                    note.classList.add('hidden');
+                }
+            });
+        }
+
+        function showError(msg) {
+            const box = document.getElementById('errorBox');
+            document.getElementById('errorText').textContent = msg;
+            box.classList.remove('hidden');
+        }
+
         /**
-         * トリガー日タップ時にバイオリズムの基準日を更新してスクロール移動
+         * 指定日時の10天体の地心黄経（0〜360度）をAstronomy Engineで計算
          */
+        function getEclipticLongitudes(dateObj) {
+            const astroTime = Astronomy.MakeTime(dateObj);
+            const positions = {};
+
+            BODIES.forEach(body => {
+                if (body.key === "Sun") {
+                    positions.Sun = Astronomy.SunPosition(astroTime).elon;
+                } else if (body.key === "Moon") {
+                    positions.Moon = Astronomy.EclipticGeoMoon(astroTime).lon;
+                } else {
+                    const vec = Astronomy.GeoVector(body.key, astroTime, true);
+                    const ecl = Astronomy.Ecliptic(vec);
+                    positions[body.key] = ecl.elon;
+                }
+            });
+            return positions;
+        }
+
+        function getSignInfo(lon) {
+            const norm = ((lon % 360) + 360) % 360;
+            const index = Math.floor(norm / 30);
+            const degree = Math.floor(norm % 30);
+            return { ...ZODIAC_SIGNS[index], degree };
+        }
+
+        function getAngleDiff(lon1, lon2) {
+            let diff = Math.abs(lon1 - lon2) % 360;
+            if (diff > 180) diff = 360 - diff;
+            return diff;
+        }
+
+        function checkAspect(lon1, lon2, orb = 5.0) {
+            const diff = getAngleDiff(lon1, lon2);
+            const aspects = [
+                { angle: 0,   name: "コンジャンクション(0°)", type: "major", harmony: "strong" },
+                { angle: 60,  name: "セクスタイル(60°)",     type: "soft",  harmony: "soft" },
+                { angle: 90,  name: "スクエア(90°)",         type: "hard",  harmony: "hard" },
+                { angle: 120, name: "トライン(120°)",        type: "soft",  harmony: "soft" },
+                { angle: 180, name: "オポジション(180°)",    type: "hard",  harmony: "hard" }
+            ];
+
+            for (const asp of aspects) {
+                if (Math.abs(diff - asp.angle) <= orb) {
+                    return { ...asp, orbDiff: Math.abs(diff - asp.angle) };
+                }
+            }
+            return null;
+        }
+
+        function getMidpoint(lon1, lon2) {
+            const a = ((lon1 % 360) + 360) % 360;
+            const b = ((lon2 % 360) + 360) % 360;
+            let diff = b - a;
+            if (diff > 180) diff -= 360;
+            if (diff < -180) diff += 360;
+            return ((a + diff / 2) % 360 + 360) % 360;
+        }
+
+        function parseLocalDateTime(dateStr, timeStr) {
+            if (!dateStr) return null;
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const [hh, mm] = (timeStr || "12:00").split(':').map(Number);
+            return new Date(y, m - 1, d, hh, mm, 0);
+        }
+
+        /**
+         * メイン実行関数
+         */
+        function runAstroAnalysis() {
+            document.getElementById('errorBox').classList.add('hidden');
+
+            if (typeof Astronomy === 'undefined') {
+                showError("天文計算ライブラリ(Astronomy Engine)の読み込みに失敗しました。通信環境をご確認ください。");
+                return;
+            }
+
+            const nameA = document.getElementById('nameA').value.trim() || "あなた";
+            const dateAStr = document.getElementById('dateA').value;
+            const timeAStr = document.getElementById('unknownTimeA').checked ? "12:00" : document.getElementById('timeA').value;
+
+            const nameB = document.getElementById('nameB').value.trim() || "あの人";
+            const dateBStr = document.getElementById('dateB').value;
+            const timeBStr = document.getElementById('unknownTimeB').checked ? "12:00" : document.getElementById('timeB').value;
+
+            const targetDateStr = document.getElementById('targetDate').value;
+
+            const birthA = parseLocalDateTime(dateAStr, timeAStr);
+            const birthB = parseLocalDateTime(dateBStr, timeBStr);
+            const baseDate = parseLocalDateTime(targetDateStr, "12:00") || new Date();
+
+            if (!birthA || !birthB || isNaN(birthA.getTime()) || isNaN(birthB.getTime())) {
+                showError("2人の生年月日を正しく入力してください。");
+                return;
+            }
+
+            const natalA = getEclipticLongitudes(birthA);
+            const natalB = getEclipticLongitudes(birthB);
+
+            const baseScore = calculateSynastryBaseline(natalA, natalB);
+
+            lastComputedState = { nameA, natalA, nameB, natalB, baseDate, baseScore };
+
+            renderNatalSummary(nameA, natalA, nameB, natalB);
+            renderBiorhythm(nameA, natalA, nameB, natalB, baseDate, baseScore);
+            renderLoveRadar(nameA, natalA, nameB, natalB);
+            renderRelationshipPositions(nameA, natalA, nameB, natalB);
+            renderCompositeChart(nameA, natalA, nameB, natalB);
+            renderTriggerDays(nameA, natalA, nameB, natalB, baseDate);
+        }
+
+        function renderNatalSummary(nameA, natalA, nameB, natalB) {
+            const container = document.getElementById('natalSummaryGrid');
+            const keyPlanets = ["Sun", "Moon", "Venus", "Mars"];
+
+            const buildCard = (name, natal, badgeColor) => {
+                const items = keyPlanets.map(k => {
+                    const body = BODIES.find(b => b.key === k);
+                    const sign = getSignInfo(natal[k]);
+                    return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-700/80 text-slate-200">
+                        <span class="text-slate-400">${body.name}:</span>
+                        <span class="font-bold text-white">${sign.symbol}${sign.name}</span>
+                    </span>`;
+                }).join("");
+
+                return `
+                    <div class="bg-slate-900/50 rounded-2xl p-3.5 border border-slate-800">
+                        <div class="font-bold ${badgeColor} mb-2 text-sm">${escapeHTML(name)} の星の配置</div>
+                        <div class="flex flex-wrap gap-1.5">${items}</div>
+                    </div>
+                `;
+            };
+
+            container.innerHTML = buildCard(nameA, natalA, "text-pink-300") + buildCard(nameB, natalB, "text-indigo-300");
+        }
+
+        function calculateSynastryBaseline(natalA, natalB) {
+            let score = 50;
+            const pairs = [
+                ["Venus", "Mars", 8],
+                ["Mars", "Venus", 8],
+                ["Sun", "Moon", 7],
+                ["Moon", "Sun", 7],
+                ["Venus", "Venus", 6],
+                ["Sun", "Jupiter", 6],
+                ["Jupiter", "Sun", 6],
+                ["Moon", "Venus", 5]
+            ];
+
+            pairs.forEach(([p1, p2, weight]) => {
+                const asp = checkAspect(natalA[p1], natalB[p2], 6.0);
+                if (asp && (asp.harmony === "soft" || asp.harmony === "strong")) {
+                    score += weight;
+                }
+            });
+
+            return Math.min(75, Math.max(50, score));
+        }
+
         function jumpToBiorhythmDate(isoDateStr) {
             const targetInput = document.getElementById('targetDate');
             targetInput.value = isoDateStr;
-
-            // 再計算を実行
             runAstroAnalysis();
 
-            // バイオリズムセクションへスムーズスクロール＆ハイライト演出
             const bioSection = document.getElementById('biorhythmSection');
             if (bioSection) {
                 bioSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 bioSection.classList.remove('highlight-jump');
-                void bioSection.offsetWidth; // リフロー強制でアニメーション再発火
+                void bioSection.offsetWidth;
                 bioSection.classList.add('highlight-jump');
             }
         }
@@ -449,263 +593,115 @@
             }
         }
 
-        function setupTimeToggle(checkboxId, timeInputId, noteId) {
-            const cb = document.getElementById(checkboxId);
-            const timeInput = document.getElementById(timeInputId);
-            const note = document.getElementById(noteId);
+        function switchBiorhythmMode(mode) {
+            currentBiorhythmMode = mode;
+            const btnComp = document.getElementById('btnModeComposite');
+            const btnPers = document.getElementById('btnModePersonal');
 
-            const updateState = () => {
-                if (cb.checked) {
-                    timeInput.disabled = true;
-                    note.classList.remove('hidden');
-                } else {
-                    timeInput.disabled = false;
-                    note.classList.add('hidden');
-                }
-            };
-            cb.addEventListener('change', updateState);
-            updateState();
-        }
-
-        /**
-         * 指定したDateオブジェクトにおける全天体の黄経（0〜360度）を計算
-         */
-        function getEclipticLongitudes(dateObj) {
-            const result = {};
-            const astroTime = Astronomy.MakeTime(dateObj);
-
-            BODIES.forEach(b => {
-                if (b.key === "Sun") {
-                    const sunPos = Astronomy.SunPosition(astroTime);
-                    result[b.key] = normalizeDeg(sunPos.elon);
-                } else {
-                    const vec = Astronomy.GeoVector(b.key, astroTime, true);
-                    const ecl = Astronomy.Ecliptic(vec);
-                    result[b.key] = normalizeDeg(ecl.elon);
-                }
-            });
-            return result;
-        }
-
-        function normalizeDeg(deg) {
-            let d = deg % 360;
-            if (d < 0) d += 360;
-            return d;
-        }
-
-        /**
-         * 2つの黄経の最短角度差（0〜180度）
-         */
-        function getAngleDiff(lon1, lon2) {
-            let diff = Math.abs(normalizeDeg(lon1) - normalizeDeg(lon2));
-            if (diff > 180) diff = 360 - diff;
-            return diff;
-        }
-
-        /**
-         * ミッドポイント（中点：最短弧の中間度数）計算
-         */
-        function getMidpoint(lon1, lon2) {
-            const d1 = normalizeDeg(lon1);
-            const d2 = normalizeDeg(lon2);
-            let diff = d2 - d1;
-            if (diff > 180) diff -= 360;
-            if (diff < -180) diff += 360;
-            return normalizeDeg(d1 + diff / 2);
-        }
-
-        /**
-         * 黄経からサイン（星座）情報取得
-         */
-        function getSignInfo(lon) {
-            const index = Math.floor(normalizeDeg(lon) / 30);
-            const degInSign = Math.floor(normalizeDeg(lon) % 30);
-            return {
-                ...ZODIAC_SIGNS[index],
-                index,
-                degree: degInSign
-            };
-        }
-
-        /**
-         * アスペクト判定
-         */
-        function checkAspect(lon1, lon2, orb = 5) {
-            const diff = getAngleDiff(lon1, lon2);
-            const aspects = [
-                { angle: 0,   name: "コンジャンクション(0°)", type: "conjunction", harmony: "strong" },
-                { angle: 60,  name: "セクスタイル(60°)",      type: "sextile",     harmony: "soft" },
-                { angle: 90,  name: "スクエア(90°)",          type: "square",      harmony: "hard" },
-                { angle: 120, name: "トライン(120°)",         type: "trine",       harmony: "soft" },
-                { angle: 180, name: "オポジション(180°)",     type: "opposition",  harmony: "hard" }
-            ];
-
-            for (const asp of aspects) {
-                const delta = Math.abs(diff - asp.angle);
-                if (delta <= orb) {
-                    return { ...asp, orbDiff: delta };
-                }
+            if (mode === 'composite') {
+                btnComp.className = "py-2 px-3 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-pink-500/90 to-purple-500/90 text-white shadow transition flex items-center justify-center gap-1.5";
+                btnPers.className = "py-2 px-3 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5";
+            } else {
+                btnPers.className = "py-2 px-3 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-pink-500/90 to-indigo-500/90 text-white shadow transition flex items-center justify-center gap-1.5";
+                btnComp.className = "py-2 px-3 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5";
             }
-            return null;
-        }
 
-        function showError(msg) {
-            const box = document.getElementById('errorBox');
-            document.getElementById('errorText').textContent = msg;
-            box.classList.remove('hidden');
-        }
-
-        /**
-         * メイン分析実行関数
-         */
-        function runAstroAnalysis() {
-            document.getElementById('errorBox').classList.add('hidden');
-
-            try {
-                const nameA = document.getElementById('nameA').value.trim() || "あなた";
-                const nameB = document.getElementById('nameB').value.trim() || "お相手";
-
-                const dateAStr = document.getElementById('dateA').value;
-                const timeAStr = document.getElementById('unknownTimeA').checked ? "12:00" : (document.getElementById('timeA').value || "12:00");
-
-                const dateBStr = document.getElementById('dateB').value;
-                const timeBStr = document.getElementById('unknownTimeB').checked ? "12:00" : (document.getElementById('timeB').value || "12:00");
-
-                const targetDateStr = document.getElementById('targetDate').value;
-
-                if (!dateAStr || !dateBStr || !targetDateStr) {
-                    showError("生年月日と基準日を正しく入力してください。");
-                    return;
-                }
-
-                // 日本時間(+09:00)としてDate生成
-                const birthA = new Date(`${dateAStr}T${timeAStr}:00+09:00`);
-                const birthB = new Date(`${dateBStr}T${timeBStr}:00+09:00`);
-                const baseDate = new Date(`${targetDateStr}T12:00:00+09:00`);
-
-                if (isNaN(birthA.getTime()) || isNaN(birthB.getTime()) || isNaN(baseDate.getTime())) {
-                    showError("日付の形式が正しくありません。");
-                    return;
-                }
-
-                // ネイタル天体計算
-                const natalA = getEclipticLongitudes(birthA);
-                const natalB = getEclipticLongitudes(birthB);
-
-                // 0. ネイタルサマリー描画
-                renderNatalSummary(nameA, natalA, nameB, natalB);
-
-                // 1. バイオリズム計算＆描画（基礎点含む）
-                const baseScore = calculateSynastryBaseScore(natalA, natalB);
-                lastComputedState = { nameA, natalA, nameB, natalB, baseDate, baseScore };
+            if (lastComputedState) {
+                const { nameA, natalA, nameB, natalB, baseDate, baseScore } = lastComputedState;
                 renderBiorhythm(nameA, natalA, nameB, natalB, baseDate, baseScore);
-
-                // 2. 恋愛パラメータレーダーチャート
-                renderLoveRadar(nameA, natalA, nameB, natalB);
-
-                // 3. 関係性ポジション診断
-                renderRelationshipPositions(nameA, natalA, nameB, natalB);
-
-                // 4. 運命の交差点（コンポジット）
-                renderCompositeChart(nameA, natalA, nameB, natalB);
-
-                // 5. トリガー日リスト
-                renderTriggerDays(nameA, natalA, nameB, natalB, baseDate);
-
-            } catch (err) {
-                console.error(err);
-                showError("天文計算中にエラーが発生しました: " + err.message);
             }
         }
 
-        /**
-         * 0. ネイタルサマリー描画
-         */
-        function renderNatalSummary(nameA, natalA, nameB, natalB) {
-            const container = document.getElementById('natalSummaryGrid');
-            const keyPlanets = ["Sun", "Moon", "Venus", "Mars"];
+        function calcPersonalDailyScore(natal, transit) {
+            let rawScore = 0;
 
-            const buildCard = (name, natal, badgeColor) => {
-                const items = keyPlanets.map(k => {
-                    const body = BODIES.find(b => b.key === k);
-                    const sign = getSignInfo(natal[k]);
-                    return `<span class="inline-flex items-center gap-1 bg-slate-800/90 px-2.5 py-1 rounded-lg border border-slate-700/70">
-                        <span class="text-slate-400">${body.icon}${body.name}:</span>
-                        <span class="font-bold text-white">${sign.symbol}${sign.name}</span>
-                    </span>`;
-                }).join("");
-
-                return `
-                    <div class="bg-slate-900/40 rounded-2xl p-3.5 border border-slate-800">
-                        <div class="font-bold ${badgeColor} mb-2 text-sm">${escapeHTML(name)} の星の配置</div>
-                        <div class="flex flex-wrap gap-1.5">${items}</div>
-                    </div>
-                `;
-            };
-
-            container.innerHTML = buildCard(nameA, natalA, "text-pink-300") + buildCard(nameB, natalB, "text-indigo-300");
-        }
-
-        /**
-         * ② シナストリー基礎点（ベースライン）計算
-         */
-        function calculateSynastryBaseScore(natalA, natalB) {
-            let bonus = 0;
-            const pairs = [
-                ["Venus", "Mars", 6],
-                ["Mars", "Venus", 6],
-                ["Sun", "Moon", 5],
-                ["Moon", "Sun", 5],
-                ["Venus", "Venus", 4],
-                ["Sun", "Jupiter", 4],
-                ["Jupiter", "Sun", 4]
+            const natalTargets = [
+                { key: "Sun",   weight: 1.1 },
+                { key: "Moon",  weight: 1.2 },
+                { key: "Venus", weight: 1.3 },
+                { key: "Mars",  weight: 1.0 }
             ];
 
-            pairs.forEach(([p1, p2, weight]) => {
-                const asp = checkAspect(natalA[p1], natalB[p2], 6);
-                if (asp && (asp.harmony === "soft" || asp.harmony === "strong")) {
-                    bonus += weight;
-                }
+            const transitPlanets = [
+                { key: "Sun",     power: 1.8, maxOrb: 4.5 },
+                { key: "Moon",    power: 1.5, maxOrb: 5.5 },
+                { key: "Venus",   power: 2.5, maxOrb: 4.5 },
+                { key: "Mars",    power: 2.0, maxOrb: 4.5 },
+                { key: "Jupiter", power: 2.8, maxOrb: 3.5 },
+                { key: "Saturn",  power: 2.2, maxOrb: 3.5 }
+            ];
+
+            natalTargets.forEach(n => {
+                const nLon = natal[n.key];
+                transitPlanets.forEach(t => {
+                    const tLon = transit[t.key];
+                    const asp = checkAspect(tLon, nLon, t.maxOrb);
+                    if (asp) {
+                        const proximity = 1 - (asp.orbDiff / t.maxOrb);
+                        const magnitude = t.power * n.weight * (0.4 + 0.6 * proximity);
+
+                        if (asp.harmony === "soft" || asp.harmony === "strong") {
+                            rawScore += (t.key === "Saturn" && asp.angle === 0) ? magnitude * 0.4 : magnitude;
+                        } else if (asp.harmony === "hard") {
+                            rawScore -= magnitude * 0.85;
+                        }
+                    }
+                });
             });
 
-            // ベーススコアは 50〜75 の間に収めて日々の波が見えやすいように調整
-            return Math.min(75, 50 + bonus);
+            const normalized = Math.round(55 + rawScore * 2.4);
+            return Math.max(15, Math.min(98, normalized));
         }
 
-        /**
-         * 1. 恋愛バイオリズム計算＆Chart.js描画
-         */
         function renderBiorhythm(nameA, natalA, nameB, natalB, baseDate, baseScore) {
             document.getElementById('synastryBaseBadge').innerHTML = `💫 相性ベース: <span class="text-white text-sm">${baseScore}点</span>`;
+
+            const descEl = document.getElementById('biorhythmDesc');
+            if (currentBiorhythmMode === 'composite') {
+                descEl.innerHTML = `2人の生まれた星に対し、空を巡る星々が作る角度から<strong class="text-pink-300">「2人を取り巻く環境・イベント運」</strong>を算出。ピンク線は総合恋愛運、オレンジ破線は情熱・刺激度を表します。`;
+            } else {
+                descEl.innerHTML = `<strong class="text-pink-300">${escapeHTML(nameA)}（ピンク線）</strong>と<strong class="text-indigo-300">${escapeHTML(nameB)}（ブルー線）</strong>それぞれの恋愛・感情エネルギーを重ねて比較！2人とも高い日は<strong class="text-pink-200">「💖シンクロ好調日」</strong>です。`;
+            }
 
             const labels = [];
             const loveScores = [];
             const passionScores = [];
+            const personalScoresA = [];
+            const personalScoresB = [];
+            const syncFlags = [];
             let todaySummary = "";
 
             const daySpan = currentBiorhythmRange === 'week' ? 3 : 15;
             const centerIndex = daySpan;
             const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 
-            // 基準日の前後 daySpan 日間を計算
             for (let offset = -daySpan; offset <= daySpan; offset++) {
                 const d = new Date(baseDate.getTime() + offset * 24 * 60 * 60 * 1000);
                 const month = d.getMonth() + 1;
                 const day = d.getDate();
                 const wday = weekdays[d.getDay()];
 
+                const transit = getEclipticLongitudes(d);
+
+                const pScoreA = calcPersonalDailyScore(natalA, transit);
+                const pScoreB = calcPersonalDailyScore(natalB, transit);
+                personalScoresA.push(pScoreA);
+                personalScoresB.push(pScoreB);
+
+                const isSyncHigh = (pScoreA >= 70 && pScoreB >= 70);
+                syncFlags.push(isSyncHigh);
+
                 if (currentBiorhythmRange === 'week') {
-                    labels.push(offset === 0 ? `${month}/${day}(${wday})★` : `${month}/${day}(${wday})`);
+                    const syncIcon = (currentBiorhythmMode === 'personal' && isSyncHigh) ? '💖' : '';
+                    labels.push(offset === 0 ? `${month}/${day}(${wday})★${syncIcon}` : `${month}/${day}(${wday})${syncIcon}`);
                 } else {
                     labels.push(offset === 0 ? `${month}/${day}★` : `${month}/${day}`);
                 }
 
-                const transit = getEclipticLongitudes(d);
                 let dailyLove = baseScore;
                 let dailyPassion = 40;
                 const events = [];
 
-                // トランジット天体（月・金星・火星・木星）× 2人のネイタル天体（太陽・月・金星・火星）
                 const targetNatals = [
                     { owner: nameA, pos: natalA },
                     { owner: nameB, pos: natalB }
@@ -717,7 +713,6 @@
                         const nLon = person.pos[nKey];
                         const nName = BODIES.find(b => b.key === nKey).name;
 
-                        // 0) 空の月（日々のムード・気持ちの波を作り、グラフに自然なリズムを出す）
                         const moonAsp = checkAspect(transit.Moon, nLon, 4.0);
                         if (moonAsp) {
                             if (moonAsp.harmony === "soft" || moonAsp.harmony === "strong") {
@@ -729,7 +724,6 @@
                             }
                         }
 
-                        // 1) 空の金星（ときめき・愛情）
                         const vAsp = checkAspect(transit.Venus, nLon, 4.0);
                         if (vAsp) {
                             if (vAsp.harmony === "soft" || vAsp.harmony === "strong") {
@@ -741,7 +735,6 @@
                             }
                         }
 
-                        // 2) 空の火星（情熱・アクション・衝突）
                         const mAsp = checkAspect(transit.Mars, nLon, 4.0);
                         if (mAsp) {
                             if (mAsp.harmony === "soft" || mAsp.harmony === "strong") {
@@ -755,7 +748,6 @@
                             }
                         }
 
-                        // 3) 空の木星（大きな幸運期・発展）
                         const jAsp = checkAspect(transit.Jupiter, nLon, 3.0);
                         if (jAsp && (jAsp.harmony === "soft" || jAsp.harmony === "strong")) {
                             dailyLove += 9;
@@ -764,7 +756,6 @@
                     });
                 });
 
-                // スコアを 20〜98 の範囲にクランプ（天井張り付き防止）
                 dailyLove = Math.max(20, Math.min(98, Math.round(dailyLove)));
                 dailyPassion = Math.max(20, Math.min(98, Math.round(dailyPassion)));
 
@@ -776,30 +767,60 @@
                     const eventText = uniqueEvents.length > 0 
                         ? uniqueEvents.join(" ／ ") 
                         : "穏やかで安定した星の巡りです。日常の何気ない会話を大切にすると吉。";
-                    
-                    let advice = "";
-                    if (dailyLove >= 80) advice = "絶好調のラブ運！素直な気持ちを伝えると距離が一気に縮まります。";
-                    else if (dailyLove >= 65) advice = "心地よい追い風が吹いています。デートの誘いや連絡に最適な日。";
-                    else if (dailyPassion >= 75) advice = "感情が盛り上がりやすい日。情熱的な反面、言葉の強さに少しだけ気をつけて。";
-                    else advice = "焦らずじっくり信頼を育む日。相手の話を優しく聞いてあげると運気アップ。";
+
+                    const diffAB = pScoreA - pScoreB;
+                    let personalDynamicsTitle = "";
+                    let personalDynamicsDesc = "";
+
+                    if (pScoreA >= 70 && pScoreB >= 70) {
+                        personalDynamicsTitle = "💖 2人の波長がピタリと合う「シンクロ好調日」";
+                        personalDynamicsDesc = `${nameA}(${pScoreA}点)も${nameB}(${pScoreB}点)も感情エネルギーが高め！お互いに素直になりやすく、デートや大切な話をするのに最高のタイミングです。`;
+                    } else if (Math.abs(diffAB) >= 18) {
+                        const leader = diffAB > 0 ? nameA : nameB;
+                        const follower = diffAB > 0 ? nameB : nameA;
+                        personalDynamicsTitle = `⚖️ テンションに温度差あり（${leader}がリード役の日）`;
+                        personalDynamicsDesc = `${leader}は積極的になれる一方、${follower}は少しマイペース・慎重モード。${leader}が相手のペースに合わせて優しく誘ってあげるとスムーズに進みます。`;
+                    } else if (pScoreA < 52 && pScoreB < 52) {
+                        personalDynamicsTitle = "🌙 お互いに少しお疲れ・内省モードの日";
+                        personalDynamicsDesc = "2人とも個人バイオリズムは低め。無理に盛り上げようとせず、メッセージは短めにしたり、のんびり癒やし合う時間を大切に。";
+                    } else {
+                        personalDynamicsTitle = "🌿 穏やかで自然体のペースで過ごせる日";
+                        personalDynamicsDesc = `${nameA}(${pScoreA}点)と${nameB}(${pScoreB}点)の気分バランスは良好。日常の何気ないやり取りから安心感が育まれます。`;
+                    }
+
+                    let crossInsight = "";
+                    if ((pScoreA < 55 && pScoreB < 55) && dailyLove >= 72) {
+                        crossInsight = "✨【深読みサイン】個人の気分は少し落ち着き気味ですが、2人の総合運は高め！『外では疲れていても、2人で一緒にいると不思議と癒やされる』特別な日です。";
+                    } else if ((pScoreA >= 70 && pScoreB >= 70) && dailyLove >= 75) {
+                        crossInsight = "🔥【深読みサイン】個人のテンションも2人の環境運もダブルで最高潮！恋が大きく進展するビッグチャンス日です。";
+                    } else if ((pScoreA >= 70 || pScoreB >= 70) && dailyLove < 60) {
+                        crossInsight = "💡【深読みサイン】個人の気持ちは前向きですが、予定変更など外部のハプニングが起きやすい日。焦らず柔軟に楽しむのが吉！";
+                    }
 
                     todaySummary = `
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1.5">
-                            <span class="font-bold text-pink-200 text-sm">✨ 基準日（${month}/${day}）の星のメッセージ</span>
-                            <div class="flex gap-3 text-xs">
-                                <span class="text-pink-300 font-bold">総合恋愛運: ${dailyLove}点</span>
-                                <span class="text-amber-300 font-bold">情熱・刺激度: ${dailyPassion}点</span>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-700/60">
+                            <span class="font-bold text-pink-200 text-sm">✨ 基準日（${month}/${day}）の総合＆個人シンクロ診断</span>
+                            <div class="flex flex-wrap gap-2 text-[11px]">
+                                <span class="px-2 py-0.5 rounded bg-pink-500/20 text-pink-200 font-bold">2人の総合運: ${dailyLove}点</span>
+                                <span class="px-2 py-0.5 rounded bg-slate-800 text-pink-300 font-bold">${escapeHTML(nameA)}: ${pScoreA}点</span>
+                                <span class="px-2 py-0.5 rounded bg-slate-800 text-indigo-300 font-bold">${escapeHTML(nameB)}: ${pScoreB}点</span>
                             </div>
                         </div>
-                        <p class="text-xs sm:text-sm text-white font-medium mb-1">${advice}</p>
-                        <p class="text-[11px] text-slate-300">【星の動き】${escapeHTML(eventText)}</p>
+
+                        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-800/80">
+                            <div class="text-xs font-bold text-indigo-200 mb-1">${escapeHTML(personalDynamicsTitle)}</div>
+                            <p class="text-xs text-slate-300 leading-relaxed">${escapeHTML(personalDynamicsDesc)}</p>
+                        </div>
+
+                        ${crossInsight ? `<div class="text-xs font-medium text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">${escapeHTML(crossInsight)}</div>` : ''}
+
+                        <p class="text-[11px] text-slate-400">【空の星の動き】${escapeHTML(eventText)}</p>
                     `;
                 }
             }
 
             document.getElementById('todayHighlight').innerHTML = todaySummary;
 
-            // Chart.js 描画
             const ctx = document.getElementById('biorhythmChart').getContext('2d');
             if (biorhythmChartInstance) {
                 biorhythmChartInstance.destroy();
@@ -807,36 +828,67 @@
 
             const isWeek = currentBiorhythmRange === 'week';
 
+            const datasets = currentBiorhythmMode === 'composite'
+                ? [
+                    {
+                        label: '2人の総合恋愛運',
+                        data: loveScores,
+                        borderColor: '#f472b6',
+                        backgroundColor: 'rgba(244, 114, 182, 0.16)',
+                        borderWidth: 3,
+                        pointBackgroundColor: labels.map((_, i) => i === centerIndex ? '#ffffff' : '#f472b6'),
+                        pointBorderColor: '#f472b6',
+                        pointBorderWidth: 2,
+                        pointRadius: labels.map((_, i) => i === centerIndex ? 6 : (isWeek ? 4 : 2)),
+                        tension: 0.4,
+                        fill: true
+                    },
+                    {
+                        label: '情熱・刺激度',
+                        data: passionScores,
+                        borderColor: '#fbbf24',
+                        borderWidth: 2.5,
+                        borderDash: [5, 5],
+                        pointBackgroundColor: '#fbbf24',
+                        pointRadius: isWeek ? 3 : 0,
+                        tension: 0.4,
+                        fill: false
+                    }
+                ]
+                : [
+                    {
+                        label: `${nameA} の恋愛・感情運`,
+                        data: personalScoresA,
+                        borderColor: '#f472b6',
+                        backgroundColor: 'rgba(244, 114, 182, 0.12)',
+                        borderWidth: 3,
+                        pointBackgroundColor: labels.map((_, i) => syncFlags[i] ? '#fde047' : (i === centerIndex ? '#ffffff' : '#f472b6')),
+                        pointBorderColor: '#f472b6',
+                        pointBorderWidth: 2,
+                        pointRadius: labels.map((_, i) => (i === centerIndex || syncFlags[i]) ? 6 : (isWeek ? 4 : 2)),
+                        tension: 0.4,
+                        fill: true
+                    },
+                    {
+                        label: `${nameB} の恋愛・感情運`,
+                        data: personalScoresB,
+                        borderColor: '#60a5fa',
+                        backgroundColor: 'rgba(96, 165, 250, 0.12)',
+                        borderWidth: 3,
+                        pointBackgroundColor: labels.map((_, i) => syncFlags[i] ? '#fde047' : (i === centerIndex ? '#ffffff' : '#60a5fa')),
+                        pointBorderColor: '#60a5fa',
+                        pointBorderWidth: 2,
+                        pointRadius: labels.map((_, i) => (i === centerIndex || syncFlags[i]) ? 6 : (isWeek ? 4 : 2)),
+                        tension: 0.4,
+                        fill: true
+                    }
+                ];
+
             biorhythmChartInstance = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: labels,
-                    datasets: [
-                        {
-                            label: '総合恋愛運',
-                            data: loveScores,
-                            borderColor: '#f472b6',
-                            backgroundColor: 'rgba(244, 114, 182, 0.16)',
-                            borderWidth: 3,
-                            pointBackgroundColor: labels.map((_, i) => i === centerIndex ? '#ffffff' : '#f472b6'),
-                            pointBorderColor: '#f472b6',
-                            pointBorderWidth: 2,
-                            pointRadius: labels.map((_, i) => i === centerIndex ? 6 : (isWeek ? 4 : 2)),
-                            tension: 0.4,
-                            fill: true
-                        },
-                        {
-                            label: '情熱・刺激度',
-                            data: passionScores,
-                            borderColor: '#fbbf24',
-                            borderWidth: 2.5,
-                            borderDash: [5, 5],
-                            pointBackgroundColor: '#fbbf24',
-                            pointRadius: isWeek ? 3 : 0,
-                            tension: 0.4,
-                            fill: false
-                        }
-                    ]
+                    datasets: datasets
                 },
                 options: {
                     responsive: true,
@@ -859,7 +911,24 @@
                             titleColor: '#f8fafc',
                             bodyColor: '#e2e8f0',
                             borderColor: 'rgba(244, 114, 182, 0.4)',
-                            borderWidth: 1
+                            borderWidth: 1,
+                            callbacks: {
+                                afterBody: function(context) {
+                                    if (currentBiorhythmMode === 'personal') {
+                                        const idx = context[0].dataIndex;
+                                        const scoreA = personalScoresA[idx];
+                                        const scoreB = personalScoresB[idx];
+                                        const diff = Math.abs(scoreA - scoreB);
+                                        if (scoreA >= 70 && scoreB >= 70) {
+                                            return '\n💖 2人とも好調！シンクロ日';
+                                        } else if (diff >= 18) {
+                                            const leader = scoreA > scoreB ? nameA : nameB;
+                                            return `\n⚖️ 温度差あり（${leader}がリード役）`;
+                                        }
+                                    }
+                                    return '';
+                                }
+                            }
                         }
                     },
                     scales: {
@@ -882,9 +951,6 @@
             });
         }
 
-        /**
-         * 2. 「恋愛パラメータ」のレーダーチャート比較
-         */
         function calcLoveParameters(natal) {
             let romantic = 50;
             let passion = 50;
@@ -898,13 +964,11 @@
                 elements[sign.element]++;
             });
 
-            // エレメント補正
             romantic += elements.water * 9;
             passion += elements.fire * 9;
             stability += elements.earth * 9;
             communication += elements.air * 9;
 
-            // ネイタル内アスペクト補正
             if (checkAspect(natal.Venus, natal.Neptune, 6)) romantic += 18;
             if (checkAspect(natal.Venus, natal.Moon, 6)) romantic += 12;
 
@@ -985,7 +1049,6 @@
                 }
             });
 
-            // 最も高い特徴の比較コメント生成
             const maxIdxA = paramsA.indexOf(Math.max(...paramsA));
             const maxIdxB = paramsB.indexOf(Math.max(...paramsB));
             const insightEl = document.getElementById('radarInsight');
@@ -997,13 +1060,9 @@
             }
         }
 
-        /**
-         * 3. 2人の「関係性ポジション（役割分担）」診断
-         */
         function renderRelationshipPositions(nameA, natalA, nameB, natalB) {
             const container = document.getElementById('positionsContainer');
 
-            // 1) 恋の主導権バランス (金星 × 火星)
             const asp1_AB = checkAspect(natalA.Venus, natalB.Mars, 7);
             const asp1_BA = checkAspect(natalB.Venus, natalA.Mars, 7);
             let title1 = "対等なナチュラル・バランス";
@@ -1020,7 +1079,6 @@
                 badge1 = `${nameA}リード`;
             }
 
-            // 2) あげまん・ラッキーパーソン度 (太陽 × 木星)
             const asp2_AB = checkAspect(natalA.Sun, natalB.Jupiter, 7);
             const asp2_BA = checkAspect(natalB.Sun, natalA.Jupiter, 7);
             let title2 = "お互いにポジティブな刺激を与え合う関係";
@@ -1037,7 +1095,6 @@
                 badge2 = `${nameA}が幸運星`;
             }
 
-            // 3) 長続き・結婚相性度 (金星 × 土星)
             const asp3_AB = checkAspect(natalA.Venus, natalB.Saturn, 6);
             const asp3_BA = checkAspect(natalB.Venus, natalA.Saturn, 6);
             let title3 = "自由と信頼を大切にする軽やかなパートナー";
@@ -1051,7 +1108,6 @@
                 badge3 = "長続き・結婚向き";
             }
 
-            // 4) LINE・会話のテンポ相性 (水星 × 水星)
             const asp4 = checkAspect(natalA.Mercury, natalB.Mercury, 7);
             const signMercA = getSignInfo(natalA.Mercury);
             const signMercB = getSignInfo(natalB.Mercury);
@@ -1093,13 +1149,9 @@
             `).join("");
         }
 
-        /**
-         * 4. 2人の「運命の交差点（コンポジットチャート）」
-         */
         function renderCompositeChart(nameA, natalA, nameB, natalB) {
             const container = document.getElementById('compositeContainer');
 
-            // 太陽・月・金星のミッドポイント（2人の真ん中の度数）を計算
             const compSun = getMidpoint(natalA.Sun, natalB.Sun);
             const compMoon = getMidpoint(natalA.Moon, natalB.Moon);
             const compVenus = getMidpoint(natalA.Venus, natalB.Venus);
@@ -1145,15 +1197,11 @@
             `;
         }
 
-        /**
-         * 5. 「トリガー日（運命のイベント日）」リスト（今後60日間）
-         */
         function renderTriggerDays(nameA, natalA, nameB, natalB, baseDate) {
             const container = document.getElementById('triggerDaysContainer');
             const triggers = [];
             const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 
-            // 基準日から60日先までスキャン
             for (let offset = 0; offset <= 60; offset++) {
                 const d = new Date(baseDate.getTime() + offset * 24 * 60 * 60 * 1000);
                 const transit = getEclipticLongitudes(d);
@@ -1166,7 +1214,6 @@
                 ];
 
                 targets.forEach(t => {
-                    // 1) 空の金星 × 2人の金星・火星・太陽 (オーブ1.2度以内)
                     const vToV = checkAspect(transit.Venus, t.pos.Venus, 1.2);
                     if (vToV && (vToV.angle === 0 || vToV.angle === 120)) {
                         triggers.push({
@@ -1193,7 +1240,6 @@
                         });
                     }
 
-                    // 2) 空の木星 × 2人の太陽・金星 (オーブ1.0度以内)
                     const jToV = checkAspect(transit.Jupiter, t.pos.Venus, 1.0);
                     if (jToV && (jToV.angle === 0 || jToV.angle === 120)) {
                         triggers.push({
@@ -1207,7 +1253,6 @@
                         });
                     }
 
-                    // 3) 空の火星 × 2人の金星 (0度のみオーブ1.2度以内)
                     const mToV = checkAspect(transit.Mars, t.pos.Venus, 1.2);
                     if (mToV && mToV.angle === 0) {
                         triggers.push({
@@ -1223,7 +1268,6 @@
                 });
             }
 
-            // 同じ日付・同じタイトルの重複を除去し、最大9件まで表示
             const uniqueTriggers = [];
             const seen = new Set();
             for (const item of triggers) {
@@ -1272,94 +1316,6 @@
                 .replace(/"/g, "&quot;")
                 .replace(/'/g, "&#039;");
         }
-
-// 鍵が正しい時だけ script.js を読み込む
-  if (localStorage.getItem("app_unlocked_status") === "Project: STELLA") { // ←ここも設定した鍵と同じにする
-    const s = document.createElement("script");
-    s.src = "script.js";
-    document.body.appendChild(s);
-  }
-
     </script>
-
-<!-- ▼ クレジット＆ライセンス表記（画面最下部に固定） ▼ -->
-<div style="
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  text-align: center;
-  font-size: 11px;
-  line-height: 1.4;
-  color: #ffeb3b;
-  background: rgba(15, 23, 42, 0.92);
-  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
-  z-index: 99999;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  box-sizing: border-box;
-  pointer-events: none;
-">
-  <span>© 2026 Project: STELLA. All Rights Reserved. </span>
-  <span style="opacity: 0.5; margin: 0 6px;">|</span>
-  <button type="button" onclick="document.getElementById('ae-license-dialog').showModal()" style="
-    pointer-events: auto;
-    background: none;
-    border: none;
-    padding: 0;
-    color: #fde047;
-    text-decoration: underline;
-    font-size: 11px;
-    cursor: pointer;
-    font-family: inherit;
-  ">ライセンス表記</button>
-</div>
-
-<!-- ▼ Astronomy Engine ライセンス表示モーダル ▼ -->
-<dialog id="ae-license-dialog" style="
-  max-width: 520px;
-  width: 90%;
-  border: 1px solid #d1d5db;
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 20px 25px -5px rgba(0,0,0,0.25);
-  font-family: sans-serif;
-  color: #1f2937;
-  z-index: 100000;
-">
-  <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f3f4f6; padding-bottom: 12px; margin-bottom: 14px;">
-    <strong style="font-size: 15px;">オープンソースライセンス表記</strong>
-    <button type="button" onclick="document.getElementById('ae-license-dialog').close()" style="background: none; border: none; font-size: 18px; cursor: pointer; color: #6b7280;">✕</button>
-  </div>
-  <p style="font-size: 12px; line-height: 1.6; color: #4b5563; margin-bottom: 12px; text-align: left;">
-    本アプリの天体計算には <strong>Astronomy Engine</strong> (MIT License) を使用しています。
-  </p>
-  <pre style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; font-size: 11px; line-height: 1.45; white-space: pre-wrap; max-height: 260px; overflow-y: auto; color: #374151; text-align: left;">MIT License
-
-Copyright (c) 2019-2025 Don Cross &lt;cosinekitty@gmail.com&gt;
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.</pre>
-  <div style="text-align: right; margin-top: 16px;">
-    <button type="button" onclick="document.getElementById('ae-license-dialog').close()" style="background: #1f2937; color: #fff; border: none; padding: 8px 18px; border-radius: 8px; font-size: 12px; font-weight: bold; cursor: pointer;">
-      閉じる
-    </button>
-  </div>
-</dialog>
-
 </body>
 </html>
